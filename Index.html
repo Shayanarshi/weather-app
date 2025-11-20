@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple Weather — Search by Location</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1020;--accent:#06b6d4;--muted:#9aa5b1;--glass: rgba(255,255,255,0.03)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;background:linear-gradient(180deg,#071028 0%, #07162a 60%);color:#e6eef6;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}
+    .app{width:100%;max-width:760px}
+    .header{display:flex;gap:12px;align-items:center;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .search{display:flex;gap:8px}
+    input[type="search"]{flex:1;padding:12px 14px;background:var(--glass);border:1px solid rgba(255,255,255,0.04);border-radius:10px;color:inherit;font-size:16px;outline:none}
+    button{background:linear-gradient(90deg,var(--accent),#0284c7);border:none;padding:10px 14px;border-radius:10px;color:#052028;font-weight:600;cursor:pointer}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:16px;padding:20px;margin-top:12px;box-shadow:0 6px 30px rgba(2,6,23,0.6);display:grid;grid-template-columns:1fr 140px;gap:16px;align-items:center}
+    .meta{display:flex;flex-direction:column;gap:8px}
+    .location{font-size:18px;font-weight:700}
+    .time{font-size:13px;color:var(--muted)}
+    .temp{font-size:48px;font-weight:700}
+    .small{font-size:14px;color:var(--muted)}
+    .extra{display:flex;gap:10px;flex-wrap:wrap}
+    .chip{background:rgba(255,255,255,0.02);padding:8px 10px;border-radius:999px;font-size:13px}
+    .icon{display:flex;flex-direction:column;align-items:center;gap:6px}
+    img.weather-icon{width:96px;height:96px}
+    .notice{margin-top:12px;color:#ffd7b5;background:rgba(255,215,181,0.06);padding:10px;border-radius:10px;font-size:14px}
+    .foot{margin-top:12px;color:var(--muted);font-size:13px}
+    .hidden{display:none}
+    @media (max-width:600px){.card{grid-template-columns:1fr;grid-auto-rows:auto}.icon{order:-1;justify-self:center}}
+  </style>
+</head>
+<body>
+  <div class="app" role="application">
+    <div class="header">
+      <h1>Weather lookup</h1>
+      <div style="flex:1"></div>
+      <div class="small">Enter any city / town / postcode</div>
+    </div>
+
+    <div class="search">
+      <input id="q" type="search" placeholder="e.g. London, New York, 400001" aria-label="location input" value="London" />
+      <button id="searchBtn">Get weather</button>
+    </div>
+
+    <div id="card" class="card hidden" aria-live="polite">
+      <div class="meta">
+        <div class="location" id="locName">-</div>
+        <div class="time" id="localTime">-</div>
+        <div class="temp" id="temp">-</div>
+        <div class="small" id="condition">-</div>
+        <div class="extra" id="extraInfo">
+          <!-- chips -->
+        </div>
+      </div>
+      <div class="icon">
+        <img id="icon" class="weather-icon" src="" alt="weather icon" />
+        <div id="aqi" class="small">AQ: -</div>
+      </div>
+    </div>
+
+    <div id="notice" class="notice hidden"></div>
+    
+  </div>
+
+  <script>
+    // ---------- CONFIG ----------
+    // The key you've provided is used here as the default. Replace with your own API key
+    const API_KEY = '6688eb659fad4cc8b9581443252011';
+    const BASE = 'http://api.weatherapi.com/v1/current.json';
+
+    // DOM
+    const qInput = document.getElementById('q');
+    const searchBtn = document.getElementById('searchBtn');
+    const card = document.getElementById('card');
+    const locName = document.getElementById('locName');
+    const localTime = document.getElementById('localTime');
+    const temp = document.getElementById('temp');
+    const condition = document.getElementById('condition');
+    const icon = document.getElementById('icon');
+    const extraInfo = document.getElementById('extraInfo');
+    const notice = document.getElementById('notice');
+    const aqiEl = document.getElementById('aqi');
+
+    function showNotice(text){notice.textContent = text;notice.classList.remove('hidden')}
+    function hideNotice(){notice.classList.add('hidden')}
+
+    function showLoading(){searchBtn.disabled = true;searchBtn.textContent = 'Loading...'}
+    function clearLoading(){searchBtn.disabled = false;searchBtn.textContent = 'Get weather'}
+
+    async function fetchWeather(q){
+      hideNotice();
+      if(!q || !q.trim()){showNotice('Please enter a location.');return}
+      showLoading();
+      try{
+        const url = `${BASE}?key=${encodeURIComponent(API_KEY)}&q=${encodeURIComponent(q)}&aqi=yes`;
+        const res = await fetch(url);
+        if(!res.ok){
+          const txt = await res.text();
+          throw new Error(`API error: ${res.status} ${res.statusText} — ${txt.slice(0,200)}`);
+        }
+        const data = await res.json();
+        render(data);
+      }catch(err){
+        console.error(err);
+        showNotice('Could not fetch weather — ' + (err.message || 'unknown error'));
+        card.classList.add('hidden');
+      }finally{clearLoading();}
+    }
+
+    function render(data){
+      if(!data || !data.location || !data.current){showNotice('Unexpected response from API');return}
+      card.classList.remove('hidden');
+      locName.textContent = `${data.location.name}, ${data.location.region || data.location.country}`;
+      localTime.textContent = `Local time: ${data.location.localtime}`;
+      temp.textContent = `${data.current.temp_c}°C / ${data.current.temp_f}°F`;
+      condition.textContent = data.current.condition && data.current.condition.text ? data.current.condition.text : '-';
+      icon.src = data.current.condition && data.current.condition.icon ? 'https:' + data.current.condition.icon : '';
+      icon.alt = condition.textContent;
+
+      // extra chips
+      extraInfo.innerHTML = '';
+      const humidity = createChip(`Humidity: ${data.current.humidity}%`);
+      const feels = createChip(`Feels like: ${data.current.feelslike_c}°C`);
+      const wind = createChip(`Wind: ${data.current.wind_kph} kph`);
+      extraInfo.appendChild(humidity);
+      extraInfo.appendChild(feels);
+      extraInfo.appendChild(wind);
+
+      // AQI
+      if(data.current.air_quality){
+        // show a small summary of main pollutants if available
+        const aq = data.current.air_quality;
+        // We'll attempt to show the US-EPA index if present, otherwise show PM2.5
+        const usEpa = aq['us-epa-index'];
+        if(typeof usEpa !== 'undefined'){
+          aqiEl.textContent = `AQI (US EPA): ${usEpa}`;
+        } else if(typeof aq.pm2_5 !== 'undefined'){
+          aqiEl.textContent = `PM2.5: ${Number(aq.pm2_5).toFixed(2)} µg/m³`;
+        } else {
+          aqiEl.textContent = `AQ data available`;
+        }
+      } else {
+        aqiEl.textContent = 'AQ: N/A';
+      }
+
+      hideNotice();
+    }
+
+    function createChip(text){const el = document.createElement('div');el.className='chip';el.textContent = text;return el}
+
+    // events
+    searchBtn.addEventListener('click', ()=>fetchWeather(qInput.value));
+    qInput.addEventListener('keydown', (e)=>{if(e.key === 'Enter') fetchWeather(qInput.value)});
+
+    // initial load with default value
+    fetchWeather(qInput.value);
+
+    // ---------- USAGE NOTES ----------
+    // 1) Replace API_KEY with your own key in production.
+    // 2) If you host this page on some domains, the WeatherAPI endpoint must allow CORS for your domain.
+    //    If you run into CORS issues, you can use a tiny server-side proxy to keep the key secret and avoid CORS.
+    // 3) To hide the key from users, call the WeatherAPI from your backend and return only the necessary fields.
+  </script>
+</body>
+</html>
